@@ -58,7 +58,7 @@ Bagian "Tim Kami" menampilkan 3 foto (kiri, tengah, kanan), masing-masing dengan
 
 ## Dashboard Penjualan
 
-Buka `dashboard.html` (ada link "Dashboard" di footer). Isinya: jumlah pesanan, total omzet, rata-rata per pesanan, pengiriman mendatang, grafik omzet 14 hari, produk terlaris, metode pembayaran, dan 10 pesanan terbaru.
+Buka `dashboard.html` (ada link "Dashboard" di footer). Isinya: kartu ringkasan (jumlah pesanan, total omzet, omzet bulan terpilih, rata-rata per pesanan, pengiriman mendatang), grafik omzet harian + kumulatif **per bulan** (bisa pilih bulan), grafik garis tren omzet per bulan, grafik pesanan per hari dalam seminggu, pie chart kontribusi omzet per produk, donut chart metode pembayaran, **pivot tabel** (pilih baris, kolom, dan nilai: produk, bulan, metode bayar, kode promo, hari), produk terlaris, dan 10 pesanan terbaru. Semua grafik digambar dengan SVG biasa, tanpa library tambahan.
 
 **Memasang kunci dashboard** (wajib, tanpa kunci data tidak akan tampil):
 1. Buka Apps Script (Extensions → Apps Script di Sheet kamu) dan tempel `Code.gs` versi terbaru.
