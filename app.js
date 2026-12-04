@@ -113,8 +113,14 @@ function getCart() {
     if (!Array.isArray(raw)) return [];
     return raw.filter(i => {
         const p = i && findProduct(i.id);
-        return p && p.prices[i.type] && Number.isInteger(i.qty) && i.qty > 0;
-    }).map(i => ({ id: i.id, type: i.type, color: normColor(findProduct(i.id), i.color), qty: Math.min(i.qty, MAX_QTY) }));
+        if (!p || !Number.isInteger(i.qty) || i.qty < 1) return false;
+        if (i.id === 'customized-medium') return i.type === 'paket' && Array.isArray(i.flowers) && i.flowers.length > 0;
+        return !!p.prices[i.type];
+    }).map(i => ({
+        id: i.id, type: i.type, color: normColor(findProduct(i.id), i.color),
+        qty: Math.min(i.qty, MAX_QTY),
+        ...(i.id === 'customized-medium' ? { flowers: i.flowers.filter(f => findProduct(f.id) && Number.isInteger(f.qty) && f.qty > 0).map(f => ({id:f.id,qty:Math.min(f.qty,MAX_QTY)})) } : {})
+    }));
 }
 function saveCart(cart) { store(CART_KEY, cart); updateBadge(); }
 
@@ -134,6 +140,25 @@ function addToCart(id, type, qty, color) {
     saveCart(cart);
     track('add_to_cart', { currency: 'IDR', value: p.prices[type] * qty, items: gaItems([{ id: p.id, name: lineName(p, type, color), price: p.prices[type], qty }]) });
     toast(lineName(p, type, color) + ' masuk keranjang 🛒');
+}
+function customBouquetPrice(flowers) {
+    return flowers.reduce((sum, f) => {
+        const p = findProduct(f.id);
+        return sum + (p && p.prices.buket ? p.prices.buket * f.qty : 0);
+    }, 0);
+}
+function addCustomBouquet(flowers) {
+    const valid = flowers.filter(f => f.qty > 0);
+    const total = customBouquetPrice(valid);
+    if (!valid.length) { toast('Pilih minimal satu jenis bunga'); return; }
+    if (total >= 170000) { toast('Total racikan harus di bawah Rp170.000'); return; }
+    const cart = getCart();
+    const existing = cart.find(i => i.id === 'customized-medium' && JSON.stringify(i.flowers) === JSON.stringify(valid));
+    if (existing) existing.qty += 1;
+    else cart.push({ id: 'customized-medium', type: 'paket', color: '', qty: 1, flowers: valid });
+    saveCart(cart);
+    track('add_to_cart', { currency: 'IDR', value: total, items: [{item_id:'customized-medium',item_name:'Customized Flower Bouquet (Medium)',price:total,quantity:1}] });
+    toast('Customized Flower Bouquet masuk keranjang 💐');
 }
 function changeQty(id, type, delta, color) {
     const cart = getCart();
@@ -155,8 +180,10 @@ function clearCart() { store(CART_KEY, null); store(PROMO_KEY, null); updateBadg
 function cartLines() {
     return getCart().map(i => {
         const p = findProduct(i.id);
-        const price = p.prices[i.type];
-        return { id: p.id, type: i.type, color: i.color || '', name: lineName(p, i.type, i.color), price, qty: i.qty, subtotal: price * i.qty, product: p };
+        const custom = i.id === 'customized-medium';
+        const price = custom ? customBouquetPrice(i.flowers) : p.prices[i.type];
+        const detail = custom ? i.flowers.map(f => `${findProduct(f.id).name.replace('Bunga ','')} ${f.qty}`).join(', ') : '';
+        return { id: p.id, type: i.type, color: i.color || '', name: custom ? 'Customized Flower Bouquet (Medium)' : lineName(p, i.type, i.color), detail, flowers: custom ? i.flowers : null, price, qty: i.qty, subtotal: price * i.qty, product: p };
     });
 }
 function calcTotals() {
@@ -228,6 +255,18 @@ function productCard(p, opts) {
     const only = opts.only || '';
     const key = (opts.prefix || '') + p.id;
     const types = ['tangkai', 'buket', 'paket'].filter(t => p.prices[t] && (!only || t === only));
+    if (p.id === 'customized-medium') {
+        return `
+        <article class="product-card">
+            <div class="product-visual"><img src="${p.image}" alt="${p.name}" class="product-image" loading="lazy"><span class="badge">Bisa diracik sendiri</span></div>
+            <div class="product-body">
+                <h3>${opts.title || p.name}</h3>
+                <p class="product-desc">${opts.desc || p.desc}</p>
+                <div class="type-fixed">Harga racikan maksimal <strong>di bawah Rp170.000</strong></div>
+                <button type="button" class="btn btn-primary btn-sm btn-block" data-custom-bouquet>Buat Racikan &amp; Keranjang</button>
+            </div>
+        </article>`;
+    }
     const typeField = types.length === 1
         ? `<div class="type-fixed">${TYPE_LABEL[types[0]]} - <strong>${rupiah(p.prices[types[0]])}</strong></div>
            <input type="hidden" id="type-${key}" value="${types[0]}">`
@@ -279,7 +318,25 @@ function initCatalog() {
     if (root) {
         root.innerHTML = `
             <nav class="cat-nav" aria-label="Kategori">${CATEGORIES.map(c => `<a href="#kategori-${c.id.toLowerCase()}">${c.title}</a>`).join('')}</nav>
-            ${CATEGORIES.map(categorySection).join('')}`;
+            ${CATEGORIES.map(categorySection).join('')}
+            <div class="custom-modal" id="custom-bouquet-modal" hidden>
+                <div class="custom-modal-card" role="dialog" aria-modal="true" aria-labelledby="custom-modal-title">
+                    <button type="button" class="custom-modal-close" data-custom-close aria-label="Tutup">×</button>
+                    <h3 id="custom-modal-title">Racik Customized Flower Bouquet (Medium)</h3>
+                    <p>Pilih bunga dan atur jumlahnya. Total harus di bawah Rp170.000.</p>
+                    <div class="custom-flower-list">
+                        ${PRODUCTS.filter(p => (p.category === 'Bunga' || p.category === 'Filler') && p.prices.buket).map(p => `
+                            <div class="custom-flower-row">
+                                <img src="${p.image}" alt="${p.name}">
+                                <div class="custom-flower-name"><strong>${p.name}</strong><small>${rupiah(p.prices.buket)} / tangkai</small></div>
+                                <div class="custom-flower-qty"><button type="button" data-custom-step="-1" data-flower="${p.id}">−</button><span data-custom-count="${p.id}">0</span><button type="button" data-custom-step="1" data-flower="${p.id}">+</button></div>
+                            </div>`).join('')}
+                    </div>
+                    <div class="custom-total-row"><strong>Total racikan</strong><strong id="custom-bouquet-total">Rp 0</strong></div>
+                    <p class="custom-limit" id="custom-bouquet-warning">Pilih bunga untuk melihat total.</p>
+                    <button type="button" class="btn btn-primary btn-block" id="custom-bouquet-add" disabled>Masukkan ke Keranjang</button>
+                </div>
+            </div>`;
         track('view_item_list', { item_list_name: 'Katalog', items: PRODUCTS.map(p => ({ item_id: p.id, item_name: p.name })) });
     }
     document.addEventListener('click', e => {
@@ -288,6 +345,37 @@ function initCatalog() {
         const key = btn.dataset.key;
         const colorEl = $('#color-' + key);
         addToCart(btn.dataset.add, $('#type-' + key).value, $('#qty-' + key).value, colorEl ? colorEl.value : '');
+    });
+    const modal = $('#custom-bouquet-modal');
+    const chosen = {};
+    const updateCustomModal = () => {
+        const flowers = Object.entries(chosen).filter(([,qty]) => qty > 0).map(([id,qty]) => ({id,qty}));
+        const total = customBouquetPrice(flowers);
+        $('#custom-bouquet-total').textContent = rupiah(total);
+        const valid = flowers.length > 0 && total < 170000;
+        $('#custom-bouquet-add').disabled = !valid;
+        $('#custom-bouquet-warning').textContent = !flowers.length ? 'Pilih minimal satu jenis bunga.' : (total >= 170000 ? 'Total sudah mencapai batas. Kurangi jumlah bunga agar di bawah Rp170.000.' : 'Masih dalam batas anggaran.');
+        $('#custom-bouquet-warning').className = 'custom-limit ' + (valid ? 'ok' : 'err');
+    };
+    document.addEventListener('click', e => {
+        if (e.target.closest('[data-custom-bouquet]')) {
+            Object.keys(chosen).forEach(k => delete chosen[k]);
+            modal.hidden = false;
+            updateCustomModal();
+        }
+        if (e.target.closest('[data-custom-close]') || e.target === modal) modal.hidden = true;
+        const step = e.target.closest('[data-custom-step]');
+        if (step) {
+            const id = step.dataset.flower;
+            chosen[id] = Math.max(0, Math.min(MAX_QTY, (chosen[id] || 0) + Number(step.dataset.customStep)));
+            const count = modal.querySelector(`[data-custom-count="${id}"]`);
+            if (count) count.textContent = chosen[id];
+            updateCustomModal();
+        }
+        if (e.target.id === 'custom-bouquet-add') {
+            addCustomBouquet(Object.entries(chosen).filter(([,qty]) => qty > 0).map(([id,qty]) => ({id,qty})));
+            modal.hidden = true;
+        }
     });
 }
 
@@ -322,6 +410,7 @@ function renderCart() {
             <div class="cart-info">
                 <h4>${l.name}</h4>
                 <div class="unit">${rupiah(l.price)} / ${l.type === 'paket' ? 'paket' : (l.type === 'buket' ? 'buket' : 'tangkai')}</div>
+                ${l.detail ? `<div class="unit custom-cart-detail">Isi: ${l.detail}</div>` : ''}
             </div>
             <div class="cart-side">
                 <div class="qty">
@@ -564,7 +653,7 @@ function initCheckoutPage() {
         const order = {
             orderId: newOrderId(),
             nama, whatsapp: wa, penerima: penerima || nama, tanggalKirim: tanggal, kartu, catatan, pembayaran,
-            items: cur.lines.map(l => ({ id: l.id, jenis: l.type, warna: l.color, nama: l.name, harga: l.price, qty: l.qty, subtotal: l.subtotal })),
+            items: cur.lines.map(l => ({ id: l.id, jenis: l.type, warna: l.color, nama: l.detail ? l.name + ' (' + l.detail + ')' : l.name, rincian: l.detail || '', komposisi: l.flowers || [], harga: l.price, qty: l.qty, subtotal: l.subtotal })),
             subtotal: cur.subtotal, kodePromo: cur.code, diskon: cur.discount, total: cur.total
         };
 
@@ -596,7 +685,7 @@ function waLink(text) {
 }
 
 function orderWhatsAppText(order) {
-    const lines = order.items.map((i, n) => (n + 1) + '. ' + i.nama + ' x' + i.qty + ' = ' + rupiah(i.subtotal)).join('\n');
+    const lines = order.items.map((i, n) => (n + 1) + '. ' + i.nama + ' x' + i.qty + (i.rincian ? ' (' + i.rincian + ')' : '') + ' = ' + rupiah(i.subtotal)).join('\n');
     return [
         'Halo Aksara Flora :) ',
         'Saya sudah memesan lewat website dan ingin lanjut ke pembayaran.',

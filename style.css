@@ -826,3 +826,55 @@ img.brand-icon { width: 56px; height: 56px; object-fit: contain; background: non
 .dash-table.pivot td.total { font-weight: 700; background: var(--cream-2); }
 .dash-table.pivot tfoot th, .dash-table.pivot tfoot td { background: var(--cream-2); font-weight: 700; padding: 10px; font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
 @media (max-width: 860px) { .dash-cols-even { grid-template-columns: 1fr; } }
+
+
+/* ---------- Custom bouquet builder ---------- */
+.custom-modal[hidden] { display: none !important; }
+.custom-modal {
+    position: fixed; inset: 0; z-index: 300;
+    display: flex; align-items: center; justify-content: center;
+    padding: 18px; background: rgba(43, 26, 34, .58);
+}
+.custom-modal-card {
+    position: relative; width: min(100%, 620px); max-height: 90vh;
+    overflow-y: auto; padding: 26px; border-radius: 20px;
+    background: var(--white); box-shadow: var(--shadow);
+}
+.custom-modal-card h3 { padding-right: 28px; margin-bottom: 8px; }
+.custom-modal-card > p { color: var(--muted); margin-bottom: 16px; }
+.custom-modal-close {
+    position: absolute; top: 12px; right: 16px; width: 36px; height: 36px;
+    border: 0; border-radius: 50%; background: var(--cream-2);
+    color: var(--rose-dark); font-size: 25px; cursor: pointer;
+}
+.custom-flower-list { display: grid; gap: 8px; }
+.custom-flower-row {
+    display: flex; align-items: center; gap: 12px; padding: 9px;
+    border: 1px solid var(--line); border-radius: 13px;
+}
+.custom-flower-row img { width: 54px; height: 54px; border-radius: 10px; object-fit: cover; }
+.custom-flower-name { display: grid; flex: 1; line-height: 1.4; }
+.custom-flower-name strong { font-size: .92rem; }
+.custom-flower-name small { color: var(--muted); }
+.custom-flower-qty { display: flex; align-items: center; gap: 10px; }
+.custom-flower-qty button {
+    width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%;
+    background: var(--cream-2); color: var(--rose-dark); font-size: 18px; cursor: pointer;
+}
+.custom-flower-qty span { min-width: 18px; text-align: center; font-weight: 800; }
+.custom-total-row {
+    display: flex; justify-content: space-between; align-items: center;
+    margin: 18px 0 4px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+.custom-total-row strong:last-child { color: var(--rose-dark); font-size: 1.25rem; }
+.custom-limit { font-size: .88rem; margin-bottom: 14px !important; }
+.custom-limit.ok { color: var(--ok); }
+.custom-limit.err { color: #b42318; }
+.custom-cart-detail { margin-top: 4px; color: var(--rose-dark); }
+@media (max-width: 520px) {
+    .custom-modal-card { padding: 22px 16px; }
+    .custom-flower-row { gap: 8px; }
+    .custom-flower-row img { width: 46px; height: 46px; }
+    .custom-flower-name strong { font-size: .82rem; }
+    .custom-flower-qty { gap: 7px; }
+}
